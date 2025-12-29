@@ -90,9 +90,14 @@ export const remapVariantResponse = (
 }
 
 export const buildRules = (price: PriceDTO) => {
+  // Using an early return to avoid unnecessary iteration when there are no price_rules.
+  if (!price.price_rules?.length) {
+    return {}
+  }
+
   const rules: Record<string, string> = {}
 
-  for (const priceRule of price.price_rules || []) {
+  for (const priceRule of price.price_rules) {
     const ruleAttribute = priceRule.attribute
 
     if (ruleAttribute) {
