@@ -90,9 +90,16 @@ export const remapVariantResponse = (
 }
 
 export const buildRules = (price: PriceDTO) => {
+  // This function is called for every price on every variant, so we'll add
+  // an early return to avoid creating an empty object for every price that
+  // doesn't have rules.
+  if (!price.price_rules?.length) {
+    return {}
+  }
+
   const rules: Record<string, string> = {}
 
-  for (const priceRule of price.price_rules || []) {
+  for (const priceRule of price.price_rules) {
     const ruleAttribute = priceRule.attribute
 
     if (ruleAttribute) {
