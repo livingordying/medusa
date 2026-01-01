@@ -79,20 +79,25 @@ async function getProductsWithIndexEngine(
     }
   )
 
+  const promises = [
+    wrapProductsWithTaxPrices(req, products),
+    applyTranslations({
+      localeCode: req.locale,
+      objects: products,
+      container: req.scope,
+    }),
+  ]
+
   if (withInventoryQuantity) {
-    await wrapVariantsWithInventoryQuantityForSalesChannel(
-      req,
-      products.map((product) => product.variants).flat(1)
+    promises.push(
+      wrapVariantsWithInventoryQuantityForSalesChannel(
+        req,
+        products.map((product) => product.variants).flat(1)
+      )
     )
   }
 
-  await wrapProductsWithTaxPrices(req, products)
-
-  await applyTranslations({
-    localeCode: req.locale,
-    objects: products,
-    container: req.scope,
-  })
+  await Promise.all(promises)
 
   res.json({
     products,
@@ -141,20 +146,25 @@ async function getProducts(
     }
   )
 
+  const promises = [
+    wrapProductsWithTaxPrices(req, products),
+    applyTranslations({
+      localeCode: req.locale,
+      objects: products,
+      container: req.scope,
+    }),
+  ]
+
   if (withInventoryQuantity) {
-    await wrapVariantsWithInventoryQuantityForSalesChannel(
-      req,
-      products.map((product) => product.variants).flat(1)
+    promises.push(
+      wrapVariantsWithInventoryQuantityForSalesChannel(
+        req,
+        products.map((product) => product.variants).flat(1)
+      )
     )
   }
 
-  await wrapProductsWithTaxPrices(req, products)
-
-  await applyTranslations({
-    localeCode: req.locale,
-    objects: products,
-    container: req.scope,
-  })
+  await Promise.all(promises)
 
   res.json({
     products,
