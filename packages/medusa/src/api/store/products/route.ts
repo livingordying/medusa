@@ -82,7 +82,8 @@ async function getProductsWithIndexEngine(
   if (withInventoryQuantity) {
     await wrapVariantsWithInventoryQuantityForSalesChannel(
       req,
-      products.map((product) => product.variants).flat(1)
+      // Using flatMap avoids creating an intermediate array, improving performance.
+      products.flatMap((p) => p.variants ?? [])
     )
   }
 
@@ -144,7 +145,8 @@ async function getProducts(
   if (withInventoryQuantity) {
     await wrapVariantsWithInventoryQuantityForSalesChannel(
       req,
-      products.map((product) => product.variants).flat(1)
+      // Using flatMap avoids creating an intermediate array, improving performance.
+      products.flatMap((p) => p.variants ?? [])
     )
   }
 
