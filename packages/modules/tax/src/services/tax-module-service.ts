@@ -5,11 +5,13 @@ import {
   InternalModuleDeclaration,
   ITaxModuleService,
   ITaxProvider,
+  MedusaContainer,
   ModulesSdkTypes,
   TaxRegionDTO,
   TaxTypes,
 } from "@medusajs/framework/types"
 import {
+  Cached,
   EmitEvents,
   InjectManager,
   InjectTransactionManager,
@@ -404,6 +406,29 @@ export default class TaxModuleService
     return rules
   }
 
+  /**
+   * The cache is invalidated listening to the events:
+   *
+   * TaxRate.saved, TaxRate.deleted
+   * TaxRegion.saved, TaxRegion.deleted
+   * TaxRateRule.saved, TaxRateRule.deleted
+   * TaxProvider.saved, TaxProvider.deleted
+   */
+  @Cached({
+    tags: (args) => {
+      // Tags are composed by the service name and the method name,
+      // in order to invalidate the cache for the correct service and method
+      return [
+        `taxRate`,
+        `taxRegion`,
+        `taxRateRule`,
+        `taxProvider`,
+      ]
+    },
+    container: function (this: TaxModuleService) {
+      return this.container_ as unknown as MedusaContainer
+    },
+  })
   @InjectManager()
   async getTaxLines(
     items: (TaxTypes.TaxableItemDTO | TaxTypes.TaxableShippingDTO)[],
