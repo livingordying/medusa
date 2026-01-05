@@ -5,11 +5,13 @@ import {
   InternalModuleDeclaration,
   ITaxModuleService,
   ITaxProvider,
+  MedusaContainer,
   ModulesSdkTypes,
   TaxRegionDTO,
   TaxTypes,
 } from "@medusajs/framework/types"
 import {
+  Cached,
   EmitEvents,
   InjectManager,
   InjectTransactionManager,
@@ -404,7 +406,19 @@ export default class TaxModuleService
     return rules
   }
 
+  /**
+   * Caches tax lines for 30 seconds to prevent re-calculation, improving
+   * performance during checkout.
+   */
   @InjectManager()
+  @Cached({
+    singleton: true,
+    ttl: 30,
+    tags: [MedusaContext.MedusaContext.REMOTE_QUERY_TAG],
+    container: function (this: TaxModuleService) {
+      return this.container_ as unknown as MedusaContainer
+    },
+  })
   async getTaxLines(
     items: (TaxTypes.TaxableItemDTO | TaxTypes.TaxableShippingDTO)[],
     calculationContext: TaxTypes.TaxCalculationContext,
