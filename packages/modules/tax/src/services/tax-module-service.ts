@@ -5,11 +5,13 @@ import {
   InternalModuleDeclaration,
   ITaxModuleService,
   ITaxProvider,
+  MedusaContainer,
   ModulesSdkTypes,
   TaxRegionDTO,
   TaxTypes,
 } from "@medusajs/framework/types"
 import {
+  Cached,
   EmitEvents,
   InjectManager,
   InjectTransactionManager,
@@ -21,6 +23,13 @@ import {
 } from "@medusajs/framework/utils"
 import { TaxProvider, TaxRate, TaxRateRule, TaxRegion } from "@models"
 import { TaxProviderService } from "@services"
+
+const taxLinesCacheOptions = {
+  tags: ["tax_rate", "tax_region"],
+  container: function (this: TaxModuleService) {
+    return this.container_ as unknown as MedusaContainer
+  },
+}
 
 type InjectedDependencies = {
   baseRepository: DAL.RepositoryService
@@ -404,7 +413,15 @@ export default class TaxModuleService
     return rules
   }
 
+  /**
+   * The getTaxLines method is a performance-critical method that is called
+   * whenever a cart is updated. To avoid redundant calculations and database
+   * queries, we cache the results of this method.
+   *
+   * The cache is invalidated whenever a tax rate or tax region is updated.
+   */
   @InjectManager()
+  @Cached(taxLinesCacheOptions)
   async getTaxLines(
     items: (TaxTypes.TaxableItemDTO | TaxTypes.TaxableShippingDTO)[],
     calculationContext: TaxTypes.TaxCalculationContext,
