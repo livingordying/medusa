@@ -47,11 +47,17 @@ export function setTaxContext(options: TaxContextOptions = {}) {
 }
 
 const getTaxInclusivityInfo = async (req: MedusaRequest) => {
+  // Leverages cache for frequently accessed region data to reduce database load.
   const region = await refetchEntity({
     entity: "region",
     idOrFilter: req.filterableFields.region_id as string,
     scope: req.scope,
     fields: ["automatic_taxes"],
+    options: {
+      cache: {
+        enable: true,
+      },
+    },
   })
 
   if (!region) {
