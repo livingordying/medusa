@@ -8,6 +8,7 @@ import {
   ModulesSdkTypes,
   TaxRegionDTO,
   TaxTypes,
+  MedusaContainer,
 } from "@medusajs/framework/types"
 import {
   EmitEvents,
@@ -18,6 +19,7 @@ import {
   MedusaContext,
   MedusaError,
   ModulesSdkUtils,
+  Cached,
 } from "@medusajs/framework/utils"
 import { TaxProvider, TaxRate, TaxRateRule, TaxRegion } from "@models"
 import { TaxProviderService } from "@services"
@@ -405,6 +407,24 @@ export default class TaxModuleService
   }
 
   @InjectManager()
+  @Cached({
+    ttl: 30,
+    tags: ["tax-lines"],
+    on: [
+      "taxRate.created",
+      "taxRate.updated",
+      "taxRate.deleted",
+      "taxRegion.created",
+      "taxRegion.updated",
+      "taxRegion.deleted",
+      "taxRateRule.created",
+      "taxRateRule.updated",
+      "taxRateRule.deleted",
+    ],
+    container: function (this: TaxModuleService) {
+      return this.container_ as unknown as MedusaContainer
+    },
+  })
   async getTaxLines(
     items: (TaxTypes.TaxableItemDTO | TaxTypes.TaxableShippingDTO)[],
     calculationContext: TaxTypes.TaxCalculationContext,
