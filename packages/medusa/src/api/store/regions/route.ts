@@ -1,26 +1,28 @@
-import {
-  ContainerRegistrationKeys,
-  remoteQueryObjectFromString,
-} from "@medusajs/framework/utils"
 import { HttpTypes } from "@medusajs/framework/types"
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import {
+  MedusaRequest,
+  MedusaResponse,
+  refetchEntities,
+} from "@medusajs/framework/http"
 
 export const GET = async (
   req: MedusaRequest<HttpTypes.StoreRegionFilters>,
   res: MedusaResponse<HttpTypes.StoreRegionListResponse>
 ) => {
-  const remoteQuery = req.scope.resolve(ContainerRegistrationKeys.REMOTE_QUERY)
-
-  const queryObject = remoteQueryObjectFromString({
-    entryPoint: "region",
-    variables: {
-      filters: req.filterableFields,
-      ...req.queryConfig.pagination,
+  const {
+    data: regions,
+    metadata,
+  } = await refetchEntities({
+    entity: "region",
+    scope: req.scope,
+    idOrFilter: req.filterableFields,
+    ...req.queryConfig,
+    options: {
+      cache: {
+        enable: true,
+      },
     },
-    fields: req.queryConfig.fields,
   })
-
-  const { rows: regions, metadata } = await remoteQuery(queryObject)
 
   res.json({
     regions,
