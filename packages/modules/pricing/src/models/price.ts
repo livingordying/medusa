@@ -40,6 +40,10 @@ const Price = model
       on: ["currency_code"],
       where: "deleted_at IS NULL",
     },
+    {
+      on: ["min_quantity", "max_quantity"],
+      where: "deleted_at IS NULL",
+    },
   ])
 
 export default Price
