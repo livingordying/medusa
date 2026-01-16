@@ -2450,10 +2450,7 @@ export default class ProductModuleService
       return new Map()
     }
 
-    // Create lookup maps for efficient processing
     const uniqueProductIds = new Set<string>()
-
-    // Build lookup maps
     for (const variant of variants) {
       if (variant.product_id) {
         uniqueProductIds.add(variant.product_id)
@@ -2471,26 +2468,25 @@ export default class ProductModuleService
       variants: InferEntityType<typeof ProductVariant>[]
     })[]
 
-    // all product images
-    const imagesByProductId = new Map<string, typeof allProductImages>()
-    // variant specific images
-    const variantSpecificImageIds = new Map<string, Set<string>>()
+    // A map of general images (not associated with any variant) by product ID
+    const generalImagesByProductId = new Map<string, typeof allProductImages>()
+    // A map of variant-specific images by variant ID
+    const specificImagesByVariantId = new Map<string, typeof allProductImages>()
 
-    // Single pass to build both lookup maps
+    // This loop processes all images in a single pass to build lookup maps.
+    // This is more efficient than iterating over images for each variant.
     for (const img of allProductImages) {
-      // Group by product_id
-      if (!imagesByProductId.has(img.product_id)) {
-        imagesByProductId.set(img.product_id, [])
-      }
-      imagesByProductId.get(img.product_id)!.push(img)
-
-      // Track variant-specific images
-      if (img.variants.length > 0) {
+      if (img.variants.length === 0) {
+        if (!generalImagesByProductId.has(img.product_id)) {
+          generalImagesByProductId.set(img.product_id, [])
+        }
+        generalImagesByProductId.get(img.product_id)!.push(img)
+      } else {
         for (const variant of img.variants) {
-          if (!variantSpecificImageIds.has(variant.id)) {
-            variantSpecificImageIds.set(variant.id, new Set())
+          if (!specificImagesByVariantId.has(variant.id)) {
+            specificImagesByVariantId.set(variant.id, [])
           }
-          variantSpecificImageIds.get(variant.id)!.add(img.id || "")
+          specificImagesByVariantId.get(variant.id)!.push(img)
         }
       }
     }
@@ -2499,23 +2495,14 @@ export default class ProductModuleService
 
     for (const variant of variants) {
       const productId = variant.product_id!
-
-      const productImages = imagesByProductId.get(productId) || []
-      const specificImageIds =
-        variantSpecificImageIds.get(variant.id) || new Set()
-
-      const variantImages = productImages.filter((img) => {
-        // general product image
-        if (!img.variants.length) {
-          return true
-        }
-        // Check if this image is specifically associated with this variant
-        return specificImageIds.has(img.id || "")
-      })
+      const generalImages = generalImagesByProductId.get(productId) || []
+      const specificImages = specificImagesByVariantId.get(variant.id) || []
 
       result.set(
         variant.id,
-        variantImages as InferEntityType<typeof ProductImage>[]
+        [...generalImages, ...specificImages] as InferEntityType<
+          typeof ProductImage
+        >[]
       )
     }
 
