@@ -2450,10 +2450,7 @@ export default class ProductModuleService
       return new Map()
     }
 
-    // Create lookup maps for efficient processing
     const uniqueProductIds = new Set<string>()
-
-    // Build lookup maps
     for (const variant of variants) {
       if (variant.product_id) {
         uniqueProductIds.add(variant.product_id)
@@ -2471,26 +2468,41 @@ export default class ProductModuleService
       variants: InferEntityType<typeof ProductVariant>[]
     })[]
 
-    // all product images
-    const imagesByProductId = new Map<string, typeof allProductImages>()
-    // variant specific images
-    const variantSpecificImageIds = new Map<string, Set<string>>()
+    const generalImagesByProductId = new Map<string, typeof allProductImages>()
+    const specificImagesByVariantId = new Map<string, typeof allProductImages>()
 
-    // Single pass to build both lookup maps
-    for (const img of allProductImages) {
-      // Group by product_id
-      if (!imagesByProductId.has(img.product_id)) {
-        imagesByProductId.set(img.product_id, [])
-      }
-      imagesByProductId.get(img.product_id)!.push(img)
-
-      // Track variant-specific images
-      if (img.variants.length > 0) {
-        for (const variant of img.variants) {
-          if (!variantSpecificImageIds.has(variant.id)) {
-            variantSpecificImageIds.set(variant.id, new Set())
+    /**
+     * PERFORMANCE OPTIMIZATION:
+     *
+     * This loop builds two lookup maps in a single pass to efficiently associate
+     * images with product variants.
+     *
+     * 1. `generalImagesByProductId`: Stores images that are not variant-specific.
+     *    - Key: `product_id`
+     *    - Value: `ProductImage[]`
+     *
+     * 2. `specificImagesByVariantId`: Stores images assigned to specific variants.
+     *    - Key: `variant_id`
+     *    - Value: `ProductImage[]`
+     *
+     * This O(I) approach (where I is the number of images) replaces a less
+     * efficient O(N*M) nested loop (where N is variants, M is images),
+     * significantly improving performance for products with many variants and images.
+     */
+    for (const image of allProductImages) {
+      // If an image has no variants, it's a general product image.
+      if (image.variants.length === 0) {
+        if (!generalImagesByProductId.has(image.product_id)) {
+          generalImagesByProductId.set(image.product_id, [])
+        }
+        generalImagesByProductId.get(image.product_id)!.push(image)
+      } else {
+        // Otherwise, it's a variant-specific image.
+        for (const variant of image.variants) {
+          if (!specificImagesByVariantId.has(variant.id)) {
+            specificImagesByVariantId.set(variant.id, [])
           }
-          variantSpecificImageIds.get(variant.id)!.add(img.id || "")
+          specificImagesByVariantId.get(variant.id)!.push(image)
         }
       }
     }
@@ -2499,19 +2511,11 @@ export default class ProductModuleService
 
     for (const variant of variants) {
       const productId = variant.product_id!
+      const generalImages = generalImagesByProductId.get(productId) || []
+      const specificImages = specificImagesByVariantId.get(variant.id) || []
 
-      const productImages = imagesByProductId.get(productId) || []
-      const specificImageIds =
-        variantSpecificImageIds.get(variant.id) || new Set()
-
-      const variantImages = productImages.filter((img) => {
-        // general product image
-        if (!img.variants.length) {
-          return true
-        }
-        // Check if this image is specifically associated with this variant
-        return specificImageIds.has(img.id || "")
-      })
+      // Combine general images with variant-specific ones.
+      const variantImages = [...generalImages, ...specificImages]
 
       result.set(
         variant.id,
