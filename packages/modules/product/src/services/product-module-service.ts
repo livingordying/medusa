@@ -2472,20 +2472,25 @@ export default class ProductModuleService
     })[]
 
     // all product images
-    const imagesByProductId = new Map<string, typeof allProductImages>()
+    const imagesById = new Map<string, (typeof allProductImages)[0]>()
     // variant specific images
     const variantSpecificImageIds = new Map<string, Set<string>>()
+    // general product images
+    const generalImagesByProductId = new Map<
+      string,
+      (typeof allProductImages)[0][]
+    >()
 
-    // Single pass to build both lookup maps
+    // Single pass to build all lookup maps
     for (const img of allProductImages) {
-      // Group by product_id
-      if (!imagesByProductId.has(img.product_id)) {
-        imagesByProductId.set(img.product_id, [])
-      }
-      imagesByProductId.get(img.product_id)!.push(img)
+      imagesById.set(img.id || "", img)
 
-      // Track variant-specific images
-      if (img.variants.length > 0) {
+      if (img.variants.length === 0) {
+        if (!generalImagesByProductId.has(img.product_id)) {
+          generalImagesByProductId.set(img.product_id, [])
+        }
+        generalImagesByProductId.get(img.product_id)!.push(img)
+      } else {
         for (const variant of img.variants) {
           if (!variantSpecificImageIds.has(variant.id)) {
             variantSpecificImageIds.set(variant.id, new Set())
@@ -2499,23 +2504,19 @@ export default class ProductModuleService
 
     for (const variant of variants) {
       const productId = variant.product_id!
-
-      const productImages = imagesByProductId.get(productId) || []
+      const generalProductImages = generalImagesByProductId.get(productId) || []
       const specificImageIds =
         variantSpecificImageIds.get(variant.id) || new Set()
 
-      const variantImages = productImages.filter((img) => {
-        // general product image
-        if (!img.variants.length) {
-          return true
-        }
-        // Check if this image is specifically associated with this variant
-        return specificImageIds.has(img.id || "")
-      })
+      const specificImages = Array.from(specificImageIds)
+        .map((id) => imagesById.get(id))
+        .filter(isDefined)
 
       result.set(
         variant.id,
-        variantImages as InferEntityType<typeof ProductImage>[]
+        [...generalProductImages, ...specificImages] as InferEntityType<
+          typeof ProductImage
+        >[]
       )
     }
 
