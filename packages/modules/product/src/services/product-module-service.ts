@@ -2450,16 +2450,15 @@ export default class ProductModuleService
       return new Map()
     }
 
-    // Create lookup maps for efficient processing
+    // O(N) pass to find unique product IDs from variants
     const uniqueProductIds = new Set<string>()
-
-    // Build lookup maps
     for (const variant of variants) {
       if (variant.product_id) {
         uniqueProductIds.add(variant.product_id)
       }
     }
 
+    // A single database call fetches all images for the relevant products.
     const allProductImages = (await this.listProductImages(
       { product_id: Array.from(uniqueProductIds) },
       {
@@ -2471,51 +2470,49 @@ export default class ProductModuleService
       variants: InferEntityType<typeof ProductVariant>[]
     })[]
 
-    // all product images
-    const imagesByProductId = new Map<string, typeof allProductImages>()
-    // variant specific images
-    const variantSpecificImageIds = new Map<string, Set<string>>()
+    // O(M) pass to create efficient lookup maps, avoiding nested loops.
+    const generalImagesByProductId = new Map<
+      string,
+      typeof allProductImages
+    >()
+    const specificImagesByVariantId = new Map<
+      string,
+      typeof allProductImages
+    >()
 
-    // Single pass to build both lookup maps
     for (const img of allProductImages) {
-      // Group by product_id
-      if (!imagesByProductId.has(img.product_id)) {
-        imagesByProductId.set(img.product_id, [])
-      }
-      imagesByProductId.get(img.product_id)!.push(img)
-
-      // Track variant-specific images
-      if (img.variants.length > 0) {
+      // General images are not associated with any specific variant.
+      if (!img.variants.length) {
+        if (!generalImagesByProductId.has(img.product_id)) {
+          generalImagesByProductId.set(img.product_id, [])
+        }
+        generalImagesByProductId.get(img.product_id)!.push(img)
+      } else {
+        // Specific images are mapped directly to variant IDs.
         for (const variant of img.variants) {
-          if (!variantSpecificImageIds.has(variant.id)) {
-            variantSpecificImageIds.set(variant.id, new Set())
+          if (!specificImagesByVariantId.has(variant.id)) {
+            specificImagesByVariantId.set(variant.id, [])
           }
-          variantSpecificImageIds.get(variant.id)!.add(img.id || "")
+          specificImagesByVariantId.get(variant.id)!.push(img)
         }
       }
     }
 
     const result = new Map<string, InferEntityType<typeof ProductImage>[]>()
 
+    // O(N) pass to build the final result using the lookup maps.
     for (const variant of variants) {
       const productId = variant.product_id!
+      const generalImages = generalImagesByProductId.get(productId) || []
+      const specificImages = specificImagesByVariantId.get(variant.id) || []
 
-      const productImages = imagesByProductId.get(productId) || []
-      const specificImageIds =
-        variantSpecificImageIds.get(variant.id) || new Set()
-
-      const variantImages = productImages.filter((img) => {
-        // general product image
-        if (!img.variants.length) {
-          return true
-        }
-        // Check if this image is specifically associated with this variant
-        return specificImageIds.has(img.id || "")
-      })
-
+      // The final list for a variant is a combination of general product
+      // images and images specifically assigned to that variant.
       result.set(
         variant.id,
-        variantImages as InferEntityType<typeof ProductImage>[]
+        [...generalImages, ...specificImages] as InferEntityType<
+          typeof ProductImage
+        >[]
       )
     }
 
