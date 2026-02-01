@@ -47,11 +47,17 @@ export function setTaxContext(options: TaxContextOptions = {}) {
 }
 
 const getTaxInclusivityInfo = async (req: MedusaRequest) => {
+  // We fetch id and currency_code to synchronize with setPricingContext and share the cache entry
   const region = await refetchEntity({
     entity: "region",
     idOrFilter: req.filterableFields.region_id as string,
     scope: req.scope,
-    fields: ["automatic_taxes"],
+    fields: ["id", "currency_code", "automatic_taxes"],
+    options: {
+      cache: {
+        enable: true,
+      },
+    },
   })
 
   if (!region) {

@@ -26,11 +26,12 @@ export function setPricingContext(options: PricingContextOptions = {}) {
     }
 
     // We validate the region ID in the previous middleware
+    // We fetch automatic_taxes to synchronize with setTaxContext and share the cache entry
     const region = await refetchEntity({
       entity: "region",
       idOrFilter: req.filterableFields.region_id!,
       scope: req.scope,
-      fields: ["id", "currency_code"],
+      fields: ["id", "currency_code", "automatic_taxes"],
       options: {
         cache: {
           enable: true,
@@ -61,6 +62,11 @@ export function setPricingContext(options: PricingContextOptions = {}) {
         idOrFilter: { customers: { id: req.auth_context.actor_id } },
         scope: req.scope,
         fields: ["id"],
+        options: {
+          cache: {
+            enable: true,
+          },
+        },
       })
 
       pricingContext.customer = { groups: [] }
