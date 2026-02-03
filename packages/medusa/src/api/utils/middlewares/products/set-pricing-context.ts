@@ -61,6 +61,11 @@ export function setPricingContext(options: PricingContextOptions = {}) {
         idOrFilter: { customers: { id: req.auth_context.actor_id } },
         scope: req.scope,
         fields: ["id"],
+        options: {
+          cache: {
+            enable: true,
+          },
+        },
       })
 
       pricingContext.customer = { groups: [] }
