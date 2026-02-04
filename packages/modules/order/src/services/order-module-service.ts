@@ -1240,9 +1240,64 @@ export default class OrderModuleService
     updates: OrderTypes.UpdateOrderLineItemWithSelectorDTO[],
     @MedusaContext() sharedContext: Context = {}
   ): Promise<InferEntityType<typeof OrderLineItem>[]> {
-    let toUpdate: UpdateOrderLineItemDTO[] = []
+    const toUpdate: UpdateOrderLineItemDTO[] = []
     const detailsToUpdate: UpdateOrderItemWithSelectorDTO[] = []
-    for (const { selector, data } of updates) {
+
+    // Optimization: Group updates by simple single-key selectors (e.g., { id: "..." })
+    // to batch database queries and avoid N+1 problems.
+    const simpleUpdatesByKey = new Map<string, Map<any, any[]>>()
+    const complexUpdates: OrderTypes.UpdateOrderLineItemWithSelectorDTO[] = []
+
+    for (const update of updates) {
+      const keys = Object.keys(update.selector)
+      if (keys.length === 1) {
+        const key = keys[0]
+        const value = update.selector[key]
+        if (isString(value) || typeof value === "number") {
+          if (!simpleUpdatesByKey.has(key)) {
+            simpleUpdatesByKey.set(key, new Map())
+          }
+          const valueMap = simpleUpdatesByKey.get(key)!
+          if (!valueMap.has(value)) {
+            valueMap.set(value, [])
+          }
+          valueMap.get(value)!.push(update)
+          continue
+        }
+      }
+      complexUpdates.push(update)
+    }
+
+    // Process simple updates in batches
+    for (const [key, valueMap] of simpleUpdatesByKey) {
+      const values = Array.from(valueMap.keys())
+      const items = await this.orderLineItemService_.list(
+        { [key]: values },
+        {},
+        sharedContext
+      )
+
+      for (const item of items) {
+        const itemValue = (item as any)[key]
+        const updatesForItem = valueMap.get(itemValue) || []
+        for (const { data } of updatesForItem) {
+          toUpdate.push({
+            ...data,
+            id: item.id,
+          })
+
+          if ("quantity" in data) {
+            detailsToUpdate.push({
+              selector: { item_id: item.id },
+              data,
+            })
+          }
+        }
+      }
+    }
+
+    // Fallback for complex selectors
+    for (const { selector, data } of complexUpdates) {
       const items = await this.orderLineItemService_.list(
         { ...selector },
         {},
@@ -1340,8 +1395,56 @@ export default class OrderModuleService
     updates: OrderTypes.UpdateOrderItemWithSelectorDTO[],
     @MedusaContext() sharedContext: Context = {}
   ): Promise<InferEntityType<typeof OrderItem>[]> {
-    let toUpdate: UpdateOrderItemDTO[] = []
-    for (const { selector, data } of updates) {
+    const toUpdate: UpdateOrderItemDTO[] = []
+
+    // Optimization: Group updates by simple single-key selectors (e.g., { item_id: "..." })
+    // to batch database queries and avoid N+1 problems.
+    const simpleUpdatesByKey = new Map<string, Map<any, any[]>>()
+    const complexUpdates: OrderTypes.UpdateOrderItemWithSelectorDTO[] = []
+
+    for (const update of updates) {
+      const keys = Object.keys(update.selector)
+      if (keys.length === 1) {
+        const key = keys[0]
+        const value = update.selector[key]
+        if (isString(value) || typeof value === "number") {
+          if (!simpleUpdatesByKey.has(key)) {
+            simpleUpdatesByKey.set(key, new Map())
+          }
+          const valueMap = simpleUpdatesByKey.get(key)!
+          if (!valueMap.has(value)) {
+            valueMap.set(value, [])
+          }
+          valueMap.get(value)!.push(update)
+          continue
+        }
+      }
+      complexUpdates.push(update)
+    }
+
+    // Process simple updates in batches
+    for (const [key, valueMap] of simpleUpdatesByKey) {
+      const values = Array.from(valueMap.keys())
+      const details = await this.orderItemService_.list(
+        { [key]: values },
+        {},
+        sharedContext
+      )
+
+      for (const detail of details) {
+        const itemValue = (detail as any)[key]
+        const updatesForItem = valueMap.get(itemValue) || []
+        for (const { data } of updatesForItem) {
+          toUpdate.push({
+            ...data,
+            id: detail.id,
+          })
+        }
+      }
+    }
+
+    // Fallback for complex selectors
+    for (const { selector, data } of complexUpdates) {
       const details = await this.orderItemService_.list(
         { ...selector },
         {},

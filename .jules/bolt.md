@@ -1,0 +1,3 @@
+## 2026-02-04 - [N+1 in Selector-based Updates]
+**Learning:** Selector-based update methods in Medusa services (like `updateOrderLineItemsWithSelector_`) can suffer from N+1 problems if they iterate over an array of updates and perform a `list` call for each selector. This is particularly impactful in batch processes like translations.
+**Action:** Always group updates by their selector keys when possible and perform bulk `list` calls using an `IN` operator (`{ [key]: values }`). Ensure simple value checks (e.g., `isString` or `typeof value === 'number'`) to safely avoid issues with array-based selectors which require different matching logic.
