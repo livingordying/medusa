@@ -1,0 +1,3 @@
+## 2025-05-23 - [N+1 Query in Product Variant Images]
+**Learning:** Product listing methods in `ProductModuleService` had an N+1 query problem when loading variant images. The original logic for identifying general vs. variant-specific images was performed per-product. When batching this, it's crucial to scope the 'is general' check to the specific product's variants, as images can be shared across products and have different usage patterns.
+**Action:** Always scope batched relation logic to the specific entity being processed when distributing results from a single database call, especially for shared resources like images.

@@ -217,11 +217,7 @@ export default class ProductModuleService
     )
 
     if (shouldLoadVariantImages && product.variants && product.images) {
-      await this.buildVariantImagesFromProduct(
-        product.variants,
-        product.images,
-        sharedContext
-      )
+      await this.batchBuildVariantImages_([product], sharedContext)
     }
 
     return this.baseRepository_.serialize<ProductTypes.ProductDTO>(product)
@@ -251,15 +247,7 @@ export default class ProductModuleService
     )
 
     if (shouldLoadVariantImages) {
-      for (const product of products) {
-        if (product.variants && product.images) {
-          await this.buildVariantImagesFromProduct(
-            product.variants,
-            product.images,
-            sharedContext
-          )
-        }
-      }
+      await this.batchBuildVariantImages_(products, sharedContext)
     }
 
     return this.baseRepository_.serialize<ProductTypes.ProductDTO[]>(products)
@@ -293,15 +281,7 @@ export default class ProductModuleService
     )
 
     if (shouldLoadVariantImages) {
-      for (const product of products) {
-        if (product.variants && product.images) {
-          await this.buildVariantImagesFromProduct(
-            product.variants,
-            product.images,
-            sharedContext
-          )
-        }
-      }
+      await this.batchBuildVariantImages_(products, sharedContext)
     }
 
     const serializedProducts = await this.baseRepository_.serialize<
@@ -2522,18 +2502,16 @@ export default class ProductModuleService
     return result
   }
 
-  private async buildVariantImagesFromProduct(
-    variants: InferEntityType<typeof ProductVariant>[],
-    productImages: InferEntityType<typeof ProductImage>[],
+  private async batchBuildVariantImages_(
+    products: InferEntityType<typeof Product>[],
     sharedContext: Context = {}
   ): Promise<void> {
-    // Create a clean map of images without problematic collections
-    const imagesMap = new Map<string, InferEntityType<typeof ProductImage>>()
-    for (const img of productImages) {
-      imagesMap.set(img.id, img)
+    const allVariants = products.flatMap((p) => (p.variants as any[]) || [])
+    if (!allVariants.length) {
+      return
     }
 
-    const variantIds = variants.map((v) => v.id)
+    const variantIds = allVariants.map((v) => v.id)
     const variantImageRelations =
       await this.productVariantProductImageService_.list(
         { variant_id: variantIds },
@@ -2544,7 +2522,7 @@ export default class ProductModuleService
     const variantIdImageIdsMap = new Map<string, string[]>()
     const imageIdVariantIdsMap = new Map<string, string[]>()
 
-    // build both lookup
+    // build both lookup maps for batch processing
     for (const relation of variantImageRelations) {
       if (!variantIdImageIdsMap.has(relation.variant_id)) {
         variantIdImageIdsMap.set(relation.variant_id, [])
@@ -2557,21 +2535,37 @@ export default class ProductModuleService
       imageIdVariantIdsMap.get(relation.image_id)!.push(relation.variant_id)
     }
 
-    const [generalImages, variantImages] = partitionArray(
-      productImages,
-      (img) => !imageIdVariantIdsMap.has(img.id) // if image doesn't have any variants, it is a general image
-    )
+    for (const product of products) {
+      if (!product.variants || !product.images) {
+        continue
+      }
 
-    for (const variant of variants) {
-      const variantImageIds = variantIdImageIdsMap.get(variant.id) || []
+      const productVariantIds = new Set(
+        (product.variants as any[]).map((v) => v.id)
+      )
 
-      variant.images = [...generalImages]
+      // An image is general if it is not associated with any variant of THIS specific product.
+      // This scoping ensures that shared images used differently across products are handled correctly.
+      const [generalImages, variantSpecificImages] = partitionArray(
+        product.images as any[],
+        (img) => {
+          const variantIdsForImage = imageIdVariantIdsMap.get(img.id) || []
+          return !variantIdsForImage.some((vid) => productVariantIds.has(vid))
+        }
+      )
 
-      for (const image of variantImages) {
-        if (variantImageIds.includes(image.id)) {
-          variant.images.push(image)
+      for (const variant of product.variants as any[]) {
+        const variantImageIds = variantIdImageIdsMap.get(variant.id) || []
+
+        variant.images = [...generalImages]
+
+        for (const image of variantSpecificImages) {
+          if (variantImageIds.includes(image.id)) {
+            variant.images.push(image)
+          }
         }
       }
     }
   }
+
 }
