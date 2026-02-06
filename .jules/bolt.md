@@ -1,0 +1,3 @@
+## 2026-02-06 - [N+1 query in ProductModuleService variant images]
+**Learning:** Product listing methods in Medusa 2.0 can suffer from N+1 query problems when loading relations that require additional processing, such as variant-specific images which are stored in a join table (`ProductVariantProductImage`). The current implementation was calling a private utility method in a loop, triggering a database query for every product.
+**Action:** Always batch relation loading in service methods. Use a single `list` call with an `$in` filter on IDs and then group/partition the results in memory using lookup maps. Ensure that image scoping (general vs variant-specific) is correctly handled by checking associations against the current product's variants.
